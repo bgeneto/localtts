@@ -6,3 +6,18 @@ model_list:
       model: openai/tts-1
       api_base: http://127.0.0.1:8008/v1
       api_key: os.environ/LOCAL_TTS_API_KEY
+
+# LiteLLM has no route for the list of voices (404), so clients such as Open WebUI show OpenAI's names instead.
+# This adds it. With auth left out, check that your version still asks for a LiteLLM key (1.108.36 does).
+general_settings:
+  pass_through_endpoints:
+    - path: "/v1/audio/voices"
+      target: "http://127.0.0.1:8008/v1/audio/voices"
+      methods: ["GET"]
+      headers:
+        Authorization: "Bearer os.environ/LOCAL_TTS_API_KEY"
+    - path: "/v1/audio/models"
+      target: "http://127.0.0.1:8008/v1/audio/models"
+      methods: ["GET"]
+      headers:
+        Authorization: "Bearer os.environ/LOCAL_TTS_API_KEY"

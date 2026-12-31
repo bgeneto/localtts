@@ -284,7 +284,8 @@ the voice list.
 
 See `litellm.example.yaml` and `Caddyfile.example`. Add the model entry to your
 existing proxy config. Set LOCAL_TTS_API_KEY in the LiteLLM service environment
-or via your existing secret management. Set API base to a reachable internal
+or via your existing secret management. Merge its `pass_through_endpoints` too: without them LiteLLM
+answers 404 to the list of voices, and Open WebUI offers OpenAI's names instead. Set API base to a reachable internal
 address (127.0.0.1 works only if LiteLLM is on the same host/network namespace).
 For container-to-container traffic, attach both services to your existing
 private Docker network and use http://tts:8000/v1; do not expose the port
