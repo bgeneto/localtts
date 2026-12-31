@@ -43,6 +43,7 @@ Set these in `.env`, then run the same `docker compose up` command:
 |---|---|
 | `TTS_KITTEN_MODEL` | `nano` (default), `mini` (larger, more natural pt-BR voices) |
 | `TTS_DEVICE` | `cpu` (default), `gpu` (NVIDIA; needs the NVIDIA Container Toolkit) |
+| `GPU_ID` | Which GPU: its number in `nvidia-smi`, `0` (default), `1`, `2`..., or its UUID |
 | `TTS_KITTEN_WEIGHTS` | `int8` (default), `int4` (smaller download, CPU only) |
 
 Measured through the HTTP API in Portuguese (2026-12-31, INT8, Core Ultra 7 270K Plus
