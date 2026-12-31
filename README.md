@@ -73,9 +73,10 @@ Javier and Lucia (es), Giulia and Marco (it), Lena and Jonas (de). It comes from
 the audio format, and falls at the same moment in every text. The server silences it, for requests and jobs,
 without changing the length of the audio. There is nothing to configure.
 
-- **What remains**: when the voice goes from the noise straight into an "s", the audio is left alone, so as not to
-  cut the word: Camila in "Certo" and "Sim", Javier and Lucia in "Sí".
-- **Not covered**: Luca, Chiara, Felix and Diego have a fainter noise, and so do Nano's French voices. Mini's voices
+- **When the voice goes from the noise straight into the word**, as Camila, Javier and Lucia do before "s", "ch" or "d"
+  ("Sim", "Chegou"), there is no pause to cut in. The cut is then at the quietest point where the two meet
+  (`NOISE_MEETS`), with a 10 ms fade. It can take the very start of the consonant.
+- **Not covered**: Luca, Chiara, Felix, Diego and Carmen have a fainter noise, and so do Nano's French voices. Mini's voices
   in da, fi, hi, ko, nl, ru, sv, sw and tr were not checked.
 - **If it comes back or a word loses its beginning**: the moments are measured, one per voice, in `NOISE_OVER`
   (`app/backends.py`), and new weights from upstream could move them (the download is not pinned to a revision).
@@ -383,8 +384,9 @@ Real-model status (2026-12-31, x86-64, 4 CPU quota):
   everything. The transcript of its 30 minutes had no sentence missing or repeated. A million characters
   are accepted in 0.3 s; joining 10 hours of audio took 86 s and 55 MB of RAM.
 - **Noise before the first word** (Mini, 8 voices, 60 short texts; same result on the GPU and on the CPU with INT8
-  and INT4): silenced in 56; the other 4 are the "s" cases above. Of the 36 pt and es texts, transcribed with Whisper small,
-  33 matched the text, against 29 before, when it sometimes heard an extra "se".
+  and INT4): silenced in 56; the other 4 went straight into an "s". Those are now cut too: checked by
+  loudness in 20 texts with Camila and 8 each with Lucia and Javier, and by ear in the 35 voices of pt, es, it, de, fr and en.
+  Of the 36 pt and es texts, transcribed with Whisper small before that, 33 matched the text, against 29 before, when it sometimes heard an extra "se".
 - **GPU**: Nano with 8 languages and Mini with 15 each gave a complete 4,090-character pt
   text in under 3 s. Memory peaked near 3 GiB (Nano) and 1.8 GiB (Mini).
 - **NeuTTS Mini 1**: smoke test passes. All 9 languages (pt, en, es, fr, de, it, ja,

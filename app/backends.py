@@ -41,21 +41,29 @@ MALE = set("""arthur jonas javier louis luca ren junho rafael wei jun
 # Some Mini voices make a noise, a kind of choke, in the pause before the first word: always the same, at the same
 # moment. By then it is over and speech has not started, in ms from the start of the audio. Measured on the weights of
 # December 2026; the README tells how to do it again.
-NOISE_OVER = {"Thiago":(550,650), "Camila":(450,550), "Javier":(500,600), "Lucia":(430,490),
+NOISE_OVER = {"Thiago":(550,650), "Camila":(450,560), "Javier":(500,600), "Lucia":(430,490),
               "Giulia":(530,600), "Marco":(620,780), "Lena":(650,800), "Jonas":(560,680)}
 
+# These go from the noise straight into an opening "s", "ch" or "d", without a quiet moment. The noise ends about here.
+NOISE_MEETS = {"Camila":(430,500), "Lucia":(420,460), "Javier":(460,520)}
+
 def hush(samples, voice, rate=24000):
-    """Silences that noise, up to the quietest moment before speech. Without a quiet one, changes nothing."""
+    """Silences that noise, up to the quietest moment before speech. Without a quiet one, up to where they meet, if known."""
     if voice not in NOISE_OVER:
         return samples
     size = rate//100  # 10 ms
-    first, last = (ms//10 for ms in NOISE_OVER[voice])
-    if len(samples) < last*size:
+    def quietest(window):
+        first, last = (ms//10 for ms in window)
+        power = np.mean(np.reshape(samples[first*size:last*size],(-1,size))**2,axis=1)
+        return first + int(power.argmin()), power.min()
+    if len(samples) < NOISE_OVER[voice][1]*rate//1000:
         return samples
-    power = np.mean(np.reshape(samples[first*size:last*size],(-1,size))**2,axis=1)
-    if power.min() > 10**(-45/10):  # An opening "s" may start this early.
-        return samples
-    cut = (first + int(power.argmin()))*size
+    cut, power = quietest(NOISE_OVER[voice])
+    if power > 10**(-45/10):  # The word may start this early.
+        if voice not in NOISE_MEETS:
+            return samples
+        cut, _ = quietest(NOISE_MEETS[voice])
+    cut *= size
     out = samples.copy()
     out[:cut] = 0
     out[cut:cut+size] *= np.linspace(0,1,size,dtype=out.dtype)

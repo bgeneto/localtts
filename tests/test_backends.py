@@ -9,7 +9,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.config import Config
-from app.backends import Backend, split_text, KITTEN_MINI, NOISE_OVER, hush
+from app.backends import Backend, split_text, KITTEN_MINI, NOISE_OVER, NOISE_MEETS, hush
 from app.audio import pcm16
 
 KEY = "sk-" + "a"*40
@@ -249,7 +249,16 @@ class Hush(unittest.TestCase):
                                (self.audio(700)[:24*600],"Thiago"),(np.zeros(0,np.float32),"Thiago")]:
             self.assertIs(hush(samples,voice),samples)
 
+    def test_cuts_where_the_noise_meets_the_word(self):
+        before = self.audio(460,.03)  # No quiet moment: only a dip between the noise and an "s".
+        before[24*430:24*460] = .03
+        before[24*450:24*460] = .01
+        after = hush(before,"Camila")
+        self.assertEqual(abs(after[:24*450]).max(),0)
+        np.testing.assert_array_equal(after[24*460:],before[24*460:])
+
     def test_voices_exist(self):
+        self.assertLessEqual(set(NOISE_MEETS),set(NOISE_OVER))
         self.assertLessEqual(set(NOISE_OVER),{v for voices in KITTEN_MINI.values() for v in voices})
 
     def test_only_the_first_chunk(self):
