@@ -84,8 +84,8 @@ class Voices(unittest.TestCase):
 
     def test_mini_routing(self):
         engine = mini()
-        self.assertEqual(engine.resolve("coral",None),("pt","Beatriz"))
-        self.assertEqual(engine.resolve("alloy","pt"),("pt","Beatriz"))
+        self.assertEqual(engine.resolve("coral",None),("pt","Camila"))
+        self.assertEqual(engine.resolve("alloy","pt"),("pt","Camila"))
         self.assertEqual(engine.resolve("onyx",None),("pt","Thiago"))
         self.assertEqual(engine.resolve("eleanor",None),("en","Eleanor"))
         self.assertEqual(engine.resolve("eleanor","en"),("en","Eleanor"))
@@ -116,7 +116,7 @@ class Voices(unittest.TestCase):
 
     def test_catalog_labels_the_native_language(self):
         names = mini().catalog()
-        self.assertEqual(list(names)[:4],["Beatriz","Camila","Thiago","Rafael"])
+        self.assertEqual(list(names)[:4],["Camila","Beatriz","Thiago","Rafael"])
         self.assertEqual((names["Rafael"],names["Eleanor"],names["Max"]),("Rafael (pt-BR)","Eleanor (en)","Max (en)"))
         self.assertNotIn("Eleanor",mini(("pt",)).catalog())  # English voices need en enabled.
         self.assertEqual(Backend(config()).catalog()["Juliana"],"Juliana (pt-BR)")
@@ -137,7 +137,7 @@ class API(unittest.TestCase):
                 self.assertEqual(c.get("/v1/models",headers=AUTH).json()["data"][0]["id"],model)
                 self.assertEqual(c.get("/v1/voices",headers=AUTH).json()["model"],model)
                 self.assertEqual(c.get("/v1/audio/voices").status_code,401)
-                first = {"nano":"Juliana","mini":"Beatriz"}[name]
+                first = {"nano":"Juliana","mini":"Camila"}[name]
                 self.assertEqual(c.get("/v1/audio/voices",headers=AUTH).json()["voices"][0],{"id":first,"name":f"{first} (pt-BR)"})
                 self.assertEqual(c.get("/v1/audio/models",headers=AUTH).json()["models"][0],{"id":model})
                 body = {"model":model,"input":"Olá.","voice":"alloy","response_format":"wav"}

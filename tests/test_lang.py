@@ -18,7 +18,8 @@ EN = "The quick brown fox jumps over the lazy dog near the river."
 RU = "Привет, как у тебя дела сегодня?"
 TABLES = {"neutts":(NEUTTS,"neutts","nano"),"nano":(KITTEN,"kitten","nano"),"mini":(KITTEN_MINI,"kitten","mini")}
 
-# Generated from the code before language detection: {table: {language: voices in ALIASES order}}.
+# Generated from the code before language detection, but for Kitten's en, where Iris took Eleanor's
+# place, and Mini's pt, where Camila took Beatriz's: {table: {language: voices in ALIASES order}}.
 SNAPSHOT = {
     "neutts": {
         "en": "nora arthur arthur nora arthur arthur nora arthur nora nora arthur nora arthur",
@@ -32,7 +33,7 @@ SNAPSHOT = {
         "zh": "lin wei wei lin wei wei lin wei lin lin wei lin wei",
     },
     "nano": {
-        "en": "Eleanor Otis Otis Eleanor Otis Otis Eleanor Otis Eleanor Eleanor Otis Eleanor Otis",
+        "en": "Iris Otis Otis Iris Otis Otis Iris Otis Iris Iris Otis Iris Otis",
         "de": "Anna Lukas Lukas Anna Lukas Lukas Anna Lukas Anna Anna Lukas Anna Lukas",
         "es": "Sofia Pablo Pablo Sofia Pablo Pablo Sofia Pablo Sofia Sofia Pablo Sofia Pablo",
         "it": "Francesca Alessandro Alessandro Francesca Alessandro Alessandro Francesca Alessandro Francesca Francesca Alessandro Francesca Alessandro",
@@ -42,11 +43,11 @@ SNAPSHOT = {
         "fr": "Juliette Gabriel Gabriel Juliette Gabriel Gabriel Juliette Gabriel Juliette Juliette Gabriel Juliette Gabriel",
     },
     "mini": {
-        "en": "Eleanor Otis Otis Eleanor Otis Otis Eleanor Otis Eleanor Eleanor Otis Eleanor Otis",
+        "en": "Iris Otis Otis Iris Otis Otis Iris Otis Iris Iris Otis Iris Otis",
         "de": "Lena Jonas Jonas Lena Jonas Jonas Lena Jonas Lena Lena Jonas Lena Jonas",
         "es": "Lucia Javier Javier Lucia Javier Javier Lucia Javier Lucia Lucia Javier Lucia Javier",
         "it": "Giulia Marco Marco Giulia Marco Marco Giulia Marco Giulia Giulia Marco Giulia Marco",
-        "pt": "Beatriz Thiago Thiago Beatriz Thiago Thiago Beatriz Thiago Beatriz Beatriz Thiago Beatriz Thiago",
+        "pt": "Camila Thiago Thiago Camila Thiago Thiago Camila Thiago Camila Camila Thiago Camila Thiago",
         "ru": "Anastasia Dmitri Dmitri Anastasia Dmitri Dmitri Anastasia Dmitri Anastasia Anastasia Dmitri Anastasia Dmitri",
         "hi": "Priya Arjun Arjun Priya Arjun Arjun Priya Arjun Priya Priya Arjun Priya Arjun",
         "da": "Freja Mads Mads Freja Mads Mads Freja Mads Freja Freja Mads Freja Mads",
@@ -118,7 +119,7 @@ class Rule(unittest.TestCase):
 
     def test_one_language_never_loads_lingua(self):
         with mock.patch.dict(sys.modules,{"lingua":None}):  # Importing it would now fail.
-            self.assertEqual(mini(("pt",)).resolve("alloy",None,EN),("pt","Beatriz"))
+            self.assertEqual(mini(("pt",)).resolve("alloy",None,EN),("pt","Camila"))
             with self.assertRaises(ImportError): mini()
 
 class Routing(unittest.TestCase):
@@ -126,8 +127,8 @@ class Routing(unittest.TestCase):
         engine = mini(("pt","en","tr"))
         self.assertEqual(engine.resolve("Thiago",None,EN),("en","Otis"))
         self.assertEqual(engine.resolve("RAFAEL",None,EN),("en","Otis"))
-        self.assertEqual(engine.resolve("Beatriz",None,EN),("en","Eleanor"))
-        self.assertEqual(engine.resolve("eleanor",None,PT),("pt","Beatriz"))
+        self.assertEqual(engine.resolve("Beatriz",None,EN),("en","Iris"))
+        self.assertEqual(engine.resolve("eleanor",None,PT),("pt","Camila"))
         self.assertEqual(engine.resolve("Max",None,PT),("pt","Thiago"))
         self.assertEqual(engine.resolve("Thiago","tr"),("tr","Elif"))  # No male voice.
         self.assertEqual(engine.resolve("Rafael",None,PT),("pt","Rafael"))  # The named voice itself.
@@ -136,13 +137,13 @@ class Routing(unittest.TestCase):
 
     def test_aliases_follow_the_text(self):
         engine = mini()
-        self.assertEqual(engine.resolve("alloy",None,EN),("en","Eleanor"))
+        self.assertEqual(engine.resolve("alloy",None,EN),("en","Iris"))
         self.assertEqual(engine.resolve("onyx",None,EN),("en","Otis"))
         self.assertEqual(engine.resolve("onyx",None,PT),("pt","Thiago"))
 
     def test_explicit_language_wins(self):
         engine = mini()
-        self.assertEqual(engine.resolve("alloy","pt",EN),("pt","Beatriz"))
+        self.assertEqual(engine.resolve("alloy","pt",EN),("pt","Camila"))
         self.assertEqual(engine.resolve("Vincent","pt",EN),("pt","Thiago"))
         for tag,lang in [("pt-br","pt"),("pt-BR","pt"),("en_US","en"),("en_us","en")]:
             with self.subTest(tag=tag):
@@ -150,7 +151,7 @@ class Routing(unittest.TestCase):
         for tag in ["fr","fr-FR","-","automatic"]:
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 engine.resolve("alloy",tag,EN)
-        self.assertEqual(engine.resolve("alloy","auto",EN),("en","Eleanor"))
+        self.assertEqual(engine.resolve("alloy","auto",EN),("en","Iris"))
         with self.assertRaises(ValueError): engine.resolve("nobody",None,EN)
 
 class Model:

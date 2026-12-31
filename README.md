@@ -229,13 +229,13 @@ for OpenAI aliases) unless another is clearly more likely. Short sentences are t
 in 5,000 sentences starting from a Portuguese voice, Portuguese was kept in 99% and es, fr, de
 and it recognized in 95-99%, but English in only 80%. A client that knows the language of the
 whole message should send it. If the chosen voice isn't native to the language, a native one of
-the same gender speaks instead (`Thiago` with English text becomes `Otis`); the response headers
+the same gender speaks instead (with English text, `Thiago` becomes `Otis` and `Camila` becomes `Iris`); the response headers
 `X-TTS-Voice` and `X-TTS-Language` tell what was used.
 
 Aliases map to local male/female voices, not clones. Native voice examples:
-Kitten Nano `Gustavo`/`Juliana`, Kitten Mini `Thiago`/`Beatriz`, NeuTTS `rafael`/`sofia`.
+Kitten Nano `Gustavo`/`Juliana`, Kitten Mini `Thiago`/`Camila`, NeuTTS `rafael`/`sofia`.
 Native pt-BR voices, female then male: Nano `Juliana`, `Larissa`, `Gustavo`, `Caio`; Mini
-`Beatriz`, `Camila`, `Thiago`, `Rafael`. `Thiago` is Mini's default male voice because
+`Camila`, `Beatriz`, `Thiago`, `Rafael`. The first of each gender is the default. `Thiago` is Mini's default male voice because
 the maintainer preferred it in a blind comparison (2026-12-31).
 Configured languages are warmed up before readiness.
 NeuTTS: en, fr, de, es, pt, it, ko, zh, ja. Kitten: en, de, es, it,

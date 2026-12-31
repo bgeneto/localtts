@@ -12,7 +12,7 @@ NEUTTS = {
     "pt": ["rafael", "sofia"], "zh": ["wei", "lin", "jun"],
 }
 KITTEN = {
-    "en": ["Eleanor","Martha","Serena","Iris","Grace","Edith","Otis","Vincent","Max","Danny"],
+    "en": ["Iris","Martha","Serena","Eleanor","Grace","Edith","Otis","Vincent","Max","Danny"],
     "de": ["Anna","Mia","Lukas","Paul"], "es": ["Sofia","Elena","Pablo","Mateo"],
     "it": ["Francesca","Alessandro","Giorgio","Davide"],
     "pt": ["Juliana","Larissa","Gustavo","Caio"], "ru": ["Olga","Tatiana","Sergei","Alexei"],
@@ -20,9 +20,9 @@ KITTEN = {
 }
 # One language per voice. No ja for Mini: it needs extra packages.
 KITTEN_MINI = {
-    "en": ["Eleanor","Martha","Serena","Iris","Grace","Edith","Diana","Otis","Vincent","Max","Danny"],
+    "en": ["Iris","Martha","Serena","Eleanor","Grace","Edith","Diana","Otis","Vincent","Max","Danny"],
     "de": ["Lena","Greta","Jonas","Felix"], "es": ["Lucia","Carmen","Javier","Diego"],
-    "it": ["Giulia","Chiara","Marco","Luca"], "pt": ["Beatriz","Camila","Thiago","Rafael"],
+    "it": ["Giulia","Chiara","Marco","Luca"], "pt": ["Camila","Beatriz","Thiago","Rafael"],
     "ru": ["Anastasia","Natasha","Dmitri","Ivan"], "hi": ["Priya","Ananya","Arjun","Vikram"],
     "da": ["Freja","Mads","Rasmus"], "fi": ["Aino","Helmi","Eero","Juho","Ville"],
     "fr": ["Camille","Chloe","Manon","Louis","Antoine","Julien","Mathis","Etienne"],
