@@ -39,6 +39,7 @@ class Config:
     job_queue: int = 20  # Unfinished jobs.
     job_keep_days: float = 7  # Finished jobs are deleted after this; 0 keeps them.
     jobs_dir: str = "/jobs"
+    idle_unload: float = 0  # Seconds without requests until the API frees the model; 0 keeps it.
 
     @classmethod
     def load(cls):
@@ -57,6 +58,9 @@ class Config:
             if backend == "neutts":
                 raise RuntimeError("TTS_DEVICE=gpu: only the Kitten backend supports the GPU")
             weights = "int8"  # ONNX Runtime's CUDA provider can't run the int4 graphs.
+        idle = integer("TTS_IDLE_UNLOAD",0,0,86400)
+        if idle and backend == "neutts":
+            raise RuntimeError("TTS_IDLE_UNLOAD: only the Kitten backend supports it")
         return cls(backend, secret("TTS_API_KEY", True), language, languages,
                    integer("TTS_THREADS",4,1,64), integer("TTS_MAX_CHARS",4096,1,16384),
                    integer("TTS_MAX_BODY_BYTES",32768,1024,262144),
@@ -64,4 +68,4 @@ class Config:
                    number("TTS_PT_SPEED",1,0.25,4), model, device,
                    integer("TTS_QUEUE",128,0,1000), integer("TTS_WORKERS",0,0,64),
                    integer("TTS_JOB_MAX_CHARS",1_000_000,1,10_000_000), integer("TTS_JOB_QUEUE",20,1,1000),
-                   number("TTS_JOB_KEEP_DAYS",7,0,3650), os.getenv("TTS_JOBS_DIR", "/jobs"))
+                   number("TTS_JOB_KEEP_DAYS",7,0,3650), os.getenv("TTS_JOBS_DIR", "/jobs"), idle)

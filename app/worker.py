@@ -13,7 +13,7 @@ from .backends import Backend, split_text
 from .config import Config
 
 log = logging.getLogger("tts.worker")
-LEASE, POLL, IDLE = 30.0, 1.0, 60.0  # Seconds. IDLE: without work for this long, the model is dropped.
+LEASE, POLL, IDLE = 30.0, 1.0, 60.0  # Seconds. IDLE: without work for this long, the model is dropped, unless TTS_IDLE_UNLOAD says when.
 PIECE = 200  # Characters per synthesis call: what a stop or a failure costs at most.
 
 class LoadError(Exception):
@@ -171,7 +171,7 @@ def main(config_factory=Config.load, backend_factory=Backend, store_factory=None
         return 0
     if store_factory is None:
         from .jobs import Store as store_factory
-    worker = Worker(store_factory(cfg.jobs_dir,keep_days=cfg.job_keep_days,lease=LEASE),backend_factory(cfg))
+    worker = Worker(store_factory(cfg.jobs_dir,keep_days=cfg.job_keep_days,lease=LEASE),backend_factory(cfg),idle=cfg.idle_unload or IDLE)
     def stop(*_):
         worker.stopping = True
     for number in (signal.SIGTERM, signal.SIGINT):

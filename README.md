@@ -65,6 +65,15 @@ refuses to start instead of silently using the CPU. The GPU image has its own RA
 `TTS_GPU_MEMORY` (4g): Nano with 8 languages exceeded 2 GiB. (Upstream's
 `kitten-tts-2-cpp` / GGUF runtime is for the separate 1.7B KittenTTS 2 model.)
 
+#### Freeing memory when idle
+
+`TTS_IDLE_UNLOAD=300` makes the API free the model after 300 seconds without speech requests; the next
+request loads it again, without using the network. The default, 0, keeps it loaded. Kitten only.
+Measured with Mini on an RTX 3090: about 530 MiB of GPU memory freed, and about 0.6 s more for the first
+sentence after a pause. CUDA itself keeps about 260 MiB while the process runs. On the CPU, about 240 MiB of
+RAM and 0.1-0.3 s. If another program has
+taken the GPU memory meanwhile, requests may fail with a 500 until there is room again.
+
 Both models download only what they need. Nano has one model per language; Mini has one for all of them. The English
 spaCy model is installed at image build time. Kitten weights are Apache-2.0.
 No HF token is needed, but `HF_TOKEN` in `.env` is used if set (higher
@@ -259,7 +268,7 @@ Measured with Mini INT8 on a 24-core CPU. "Chat" is the time to speak a 110-char
 
 Even with idle cores the two slow each other down a little, probably through the shared memory
 bandwidth, which CPU priority doesn't govern. A worker takes about 1 GB of RAM (2 GB with a GPU) while it
-has work and drops the model after a minute without any. While a job runs it needs about 170 MB of disk per
+has work and drops the model after a minute without any (or after `TTS_IDLE_UNLOAD`, if set). While a job runs it needs about 170 MB of disk per
 hour of audio; the request is refused (507) if there isn't room. SQLite suits one host: spreading
 workers over several would need another queue, and `Store` in `app/jobs.py` is the only code that touches it.
 

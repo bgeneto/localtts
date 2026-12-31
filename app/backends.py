@@ -114,6 +114,14 @@ class Backend:
             if len(audio) == 0:
                 raise RuntimeError("Model warmup returned no samples")
 
+    # Kitten only. The sessions hold the weights and the GPU memory; upstream creates them again when needed.
+    @property
+    def loaded(self):
+        return bool(self.model._sessions)
+
+    def unload(self):
+        self.model._sessions.clear()
+
     def infer(self, text, lang, voice):
         # The same path as requests (upstream NeuTTS infer() also stops at 30 s).
         chunks = list(self.stream(text, lang, voice))

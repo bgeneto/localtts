@@ -1,4 +1,5 @@
 """KittenTTS with the changes it needs to run here: no torch and no Hugging Face repo listing."""
+import functools
 import json
 import os
 import re
@@ -40,6 +41,7 @@ def require_gpu(tts):
     def session(lang):
         s = create(lang)
         if s.get_providers()[0] != "CUDAExecutionProvider":
+            tts._sessions.clear()  # Upstream keeps it: without this, no later request could try the GPU again.
             raise RuntimeError("TTS_DEVICE=gpu but ONNX Runtime could not start CUDA; "
                                "check the GPU, its driver and the CUDA libraries")
         return s
@@ -51,6 +53,8 @@ def load_model(name, weights, device, threads):
         onnxruntime.preload_dlls()  # Finds the CUDA libraries installed by pip.
     tts = KittenTTS(f"KittenML/kitten-tts-2-{name}", backend="onnx",
                     device="cuda" if device == "gpu" else "cpu", weights=weights)
+    # Each file is looked up at Hugging Face once: loading again after an idle unload needs no network.
+    tts._fetch = functools.cache(tts._fetch)
     if device == "gpu":
         require_gpu(tts)
     # ONNX Runtime ignores OMP_NUM_THREADS; sessions are created on first use and read this.

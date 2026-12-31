@@ -83,8 +83,14 @@ class Case(unittest.IsolatedAsyncioTestCase):
     async def start(self, backend="kitten", max_body=32768, **kwargs):
         model = self.model = Model()
         class Fake(Backend):
+            loaded = True
             def load(self): pass
-            def stream(self, text, lang, voice): return model.stream(text)
+            def unload(self):
+                model.log.append("unload")
+                self.loaded = False
+            def stream(self, text, lang, voice):
+                self.loaded = True
+                return model.stream(text)
         cfg = Config(backend,KEY,"pt",("pt",),2,4096,max_body,600,"int8",**kwargs)
         self.app = create_app(Fake,lambda:cfg)
         await self.enterAsyncContext(self.app.router.lifespan_context(self.app))
@@ -111,6 +117,29 @@ class Case(unittest.IsolatedAsyncioTestCase):
         while not isinstance(node,Admission):
             node = node.app
         self.assertEqual((node.count,node.size,self.app.state.turn.value),(0,0,1))
+
+class Idle(Case):
+    async def test_unloads_once_idle_and_never_during_a_request(self):
+        await self.start(idle_unload=.05)
+        await self.until(lambda:self.model.log == ["unload"])
+        gate = self.model.block("a.0")
+        call = self.call("a")
+        await self.until(lambda:self.model.log[-1] == "a.0")
+        await asyncio.sleep(.2)  # Well over the limit, but busy.
+        self.assertEqual(self.model.log,["unload","a.0"])
+        gate.set()
+        self.assertEqual(await call.done(),200)
+        await self.until(lambda:self.model.log == ["unload","a.0","unload"])
+        await asyncio.sleep(.2)
+        self.assertEqual(self.model.log.count("unload"),2)  # Nothing left to unload.
+        self.assert_idle()
+
+    async def test_off_by_default(self):
+        await self.start()
+        self.assertEqual(await self.call("a").done(),200)
+        self.app.state.used -= 1e6
+        await asyncio.sleep(.1)
+        self.assertEqual(self.model.log,["a.0"])
 
 class Order(Case):
     async def test_forty_parallel_requests_in_arrival_order(self):

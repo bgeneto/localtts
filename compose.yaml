@@ -35,6 +35,7 @@ x-common: &common
     TTS_DEVICE: ${TTS_DEVICE:-cpu}
     TTS_KITTEN_MODEL: ${TTS_KITTEN_MODEL:-nano}
     TTS_KITTEN_WEIGHTS: ${TTS_KITTEN_WEIGHTS:-int8}
+    TTS_IDLE_UNLOAD: ${TTS_IDLE_UNLOAD:-0}
     HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
   volumes:
     - model-cache:/cache

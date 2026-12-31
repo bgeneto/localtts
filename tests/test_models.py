@@ -52,6 +52,13 @@ class Load(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"only the Kitten backend supports the GPU"):
             self.load(TTS_BACKEND="neutts",TTS_DEVICE="gpu")
 
+    def test_idle_unload(self):
+        self.assertEqual((self.load().idle_unload,self.load(TTS_IDLE_UNLOAD="300").idle_unload),(0,300))
+        self.assertEqual(self.load(TTS_BACKEND="neutts",TTS_IDLE_UNLOAD="0").idle_unload,0)
+        for env in [{"TTS_IDLE_UNLOAD":"-1"},{"TTS_IDLE_UNLOAD":"300","TTS_BACKEND":"neutts"}]:
+            with self.subTest(env=env), self.assertRaisesRegex(RuntimeError,"TTS_IDLE_UNLOAD"):
+                self.load(**env)
+
 class Voices(unittest.TestCase):
     def test_aliases_in_every_language(self):
         for table,voices,extra in [("neutts",NEUTTS,{"backend":"neutts"}),("nano",KITTEN,{}),
@@ -174,13 +181,26 @@ class Device(unittest.TestCase):
 
     def test_cpu_fallback_refused(self):
         tts = self.load("gpu",["CPUExecutionProvider"])
-        for _ in range(2):  # The cached session is refused too.
+        for _ in range(2):
+            tts._sessions = {"pt":"on the CPU"}
             with self.assertRaisesRegex(RuntimeError,"could not start CUDA"):
                 tts._session("pt")
+            self.assertEqual(tts._sessions,{})  # Not kept, so that the next request tries the GPU again.
 
     def test_gpu(self):
         tts = self.load("gpu",["CUDAExecutionProvider","CPUExecutionProvider"])
         self.assertEqual(tts._session("pt").get_providers()[0],"CUDAExecutionProvider")
+
+    def test_unload_and_files_looked_up_once(self):
+        tts = self.load("cpu",["CPUExecutionProvider"])
+        engine = mini()
+        engine.model, tts._sessions = tts, {"pt":"weights"}
+        self.assertTrue(engine.loaded)
+        engine.unload()
+        self.assertEqual((engine.loaded,tts._sessions),(False,{}))
+        lookup = tts._fetch.__wrapped__
+        for _ in range(2): tts._fetch("model.onnx")
+        lookup.assert_called_once_with("model.onnx")
 
     def test_cpu_is_not_checked(self):
         tts = self.load("cpu",["CPUExecutionProvider"])

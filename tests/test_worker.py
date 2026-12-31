@@ -310,6 +310,14 @@ class Running(Temp):
         run_until(self,w,lambda:store.jobs[job]["status"] == "completed" and w.engine.model is None)
         self.assertEqual((w.engine.loads,w.loaded),(1,False))
 
+    def test_idle_time(self):
+        for setting, idle in [(0,60),(5,5)]:
+            cfg = Config("kitten","k"*40,"en",("en",),1,100,1024,10,"int8",workers=1,idle_unload=setting)
+            with mock.patch.object(module.logging,"basicConfig"), mock.patch.object(module.signal,"signal"), \
+                 mock.patch.object(Worker,"run",autospec=True,return_value=0) as run:
+                main(lambda:cfg,lambda cfg:Engine(),lambda *a,**k:FakeStore(self.root))
+            self.assertEqual(run.call_args.args[0].idle,idle)
+
     def test_transient_errors(self):
         class Flaky(FakeStore):
             failures = {"claim","renew","expire"}

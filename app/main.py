@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import logging
 import time
@@ -105,6 +106,8 @@ class Admission:
         if speech and self.count > cfg.queue:
             return await busy(scope,receive,send)
         self.count += speech
+        if speech:
+            self.state.used = float("inf")
         data = bytearray()
         start = time.monotonic()
         request_id = uuid.uuid4().hex
@@ -158,7 +161,19 @@ class Admission:
             finally:
                 self.count -= speech
                 self.size -= len(data)*speech
+                if speech and self.count == 0:
+                    self.state.used = time.monotonic()
                 log.info("%s request_id=%s duration_ms=%d","speech" if speech else "job",request_id,(time.monotonic()-start)*1000)
+
+async def unload_idle(state):
+    """Frees the model after a while without speech requests. The next one loads it again, in its turn."""
+    idle = state.cfg.idle_unload
+    while True:
+        await asyncio.sleep(min(idle,1))
+        if time.monotonic() - state.used >= idle and state.engine.loaded:
+            async with state.turn:
+                await anyio.to_thread.run_sync(state.engine.unload)
+            log.info("idle: model unloaded")
 
 def create_app(backend_factory=Backend, config_factory=Config.load):
     @asynccontextmanager
@@ -172,10 +187,14 @@ def create_app(backend_factory=Backend, config_factory=Config.load):
         # Long texts: registered here, spoken by the worker containers (app/worker.py).
         app.state.jobs = Store(cfg.jobs_dir,cfg.job_keep_days) if cfg.workers else None
         app.state.turn = anyio.Semaphore(1)  # The model; first come, first served.
+        app.state.used = time.monotonic()  # When the last speech request ended; infinity while there are any.
+        idle = asyncio.create_task(unload_idle(app.state)) if cfg.idle_unload else None
         app.state.ready = True
         log.info("ready backend=%s languages=%s",cfg.backend,",".join(cfg.languages))
         yield
         app.state.ready = False
+        if idle:
+            idle.cancel()
 
     api = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
     api.add_middleware(Admission,state=api.state)
