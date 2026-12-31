@@ -29,10 +29,13 @@ MINUTES = re.compile(r"(?<![\w.,:])([0-9]{1,2})m(?:in)?([0-5][0-9])s(?!\w)")
 
 # "(s)" marks what takes the plural; "|" separates an irregular pair.
 MEASURES = {
-    "km/h":"quilômetro(s) por hora", "m/s":"metro(s) por segundo",
+    "km/h":"quilômetro(s) por hora", "m/s":"metro(s) por segundo", "m/s²":"metro(s) por segundo ao quadrado",
     "km/l":"quilômetro(s) por litro", "km/L":"quilômetro(s) por litro",
     "km²":"quilômetro(s) quadrado(s)", "km2":"quilômetro(s) quadrado(s)",
     "m²":"metro(s) quadrado(s)", "m2":"metro(s) quadrado(s)", "m³":"metro(s) cúbico(s)", "m3":"metro(s) cúbico(s)",
+    "cm²":"centímetro(s) quadrado(s)", "mm²":"milímetro(s) quadrado(s)", "cm³":"centímetro(s) cúbico(s)",
+    "m³/s":"metro(s) cúbico(s) por segundo", "m3/s":"metro(s) cúbico(s) por segundo",
+    "m³/h":"metro(s) cúbico(s) por hora", "kg/m³":"quilo(s) por metro cúbico", "g/cm³":"grama(s) por centímetro cúbico",
     "km":"quilômetro(s)", "m":"metro(s)", "cm":"centímetro(s)", "mm":"milímetro(s)",
     "kg":"quilo(s)", "g":"grama(s)", "mg":"miligrama(s)", "t":"tonelada(s)",
     "l":"litro(s)", "L":"litro(s)", "ml":"mililitro(s)", "mL":"mililitro(s)", "ha":"hectare(s)",
@@ -104,6 +107,64 @@ SINGULAR = set(
 COUNTED = r"(?:[1-9][0-9]{0,2}\.[0-9]{3}|[0-9]{1,6})"
 NOUN = re.compile(rf"(?<![\w.,/:$-])({COUNTED})(?=(\s+mil)?((?:\s+(?:a|ou)\s+|-){COUNTED}(?:\s+mil)?)?"
                   r"\s+([^\W\d_]+(?:-[^\W\d_]+)*))")
+
+# "(CF1)": the model rushes and softens what is in parentheses, so an acronym there goes between commas, letter by letter.
+# Only spaces and one line break are taken with it: a blank line is a new paragraph.
+ACRONYM = re.compile(r"(?<![ \t])[ \t]*(?:\n[ \t]*)?\(([A-Z]{2,}(?=[0-9)])|[A-Z](?=[0-9]))([0-9]{0,3})\)")
+CONTINUES = re.compile(r"[ \t]+[^\W_]")
+# Without vowels it is spelled anywhere: "LBMD", "CF1". Not "XX" (a numeral), "KKK" (laughter) or "TCE-DF".
+CONSONANTS = re.compile(r"(?<!\w)(?<!\w[-.@])(?![XV]+(?!\w))(?!([A-Z])\1+(?!\w))([B-DF-HJ-NP-TV-Z]{2,6})([0-9]{0,3})(?![\w$])")
+LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "á bê cê dê é éfe gê agá i jota cá éle ême êne ó pê quê érre ésse tê u vê "
+                   "dáblio xis ípsilon zê".split()))
+# Said as a word (ONU, ANEEL, FIESP), going by its syllables; SPELLED lists those that look like words but are not.
+SYLLABLES = re.compile(r"(?:(?:[BCDFGPTV]R|[BCFGPT]L|[CLNP]H|QU|[BCDFGJLMNPRSTVXZ])?[AEIOU]+(?:[LMNRSXZ]|[CP](?=T))?)+"
+                       r"(?:SP|RJ|BS|[BCDFGKLMNPRSTVXZ])?")
+SPELLED = {"AGU", "API", "IA", "IPTU", "OAB", "TI", "TRE", "UTI"}
+
+def _letters(letters, digits):
+    # The digits stay attached: apart, a second pass would read "ême pê 3 s" as three seconds.
+    return " ".join(LETTERS[c] for c in letters) + digits
+
+def _acronym(m):
+    letters, digits = m.groups()
+    if not letters.strip("IVX") and not digits:  # A Roman numeral.
+        return m[0]
+    word = len(letters) > 5 or letters not in SPELLED and SYLLABLES.fullmatch(letters)
+    previous = m.string[max(m.start() - 1, 0):m.start()]
+    opening = ", " if previous.isalnum() or previous and previous in "%\"”»)" else m[0][:m[0].index("(")]
+    return (opening + (letters + digits if word else _letters(letters, digits))
+            + ("," if CONTINUES.match(m.string, m.end()) else ""))
+
+# Equations: espeak reads "t²" as "tê dois", "·" as "ponto centrado", and skips "−" (the real minus sign, not a hyphen).
+LETTER = "[A-Za-zΑ-Ωα-ω]"
+# Units with a power or a slash are also read without a number: "em m/s", and "por m²" in the singular.
+UNIT = re.compile(rf"(?<![\w/])((?i:por|cada|um|[dn]?o)\s+)?"
+                  rf"({'|'.join(sorted((u for u in MEASURES if set(u) & set('²³/')), key=len, reverse=True))})(?![\w/])")
+# The base is a number, a closing parenthesis, one variable ("t²", "v₀²", "2t²") or two ("mc²"), but not a unit ("km²").
+POWER = re.compile(rf"(?:(?<!{LETTER})(?<!/)(?!m[²³]/{LETTER})(?:({LETTER})|(?![cdhkm]m)([a-z]{{2}})|({LETTER}[₀-₉]+))|(?<=[0-9)]))"
+                   r"([⁰¹²³⁴-⁹⁻ⁿ]+)")
+SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+# Only between numbers, single letters and parentheses, and not after a year: "·" also separates items ("2026 · 5 min").
+TIMES = re.compile(rf"(?:(?<![0-9]{{4}})(?<=[0-9)½¼¾₀-₉²³⁴-⁹])|(?<!{LETTER}{LETTER})(?<={LETTER}))"
+                   rf"[ \t]?[·⋅][ \t]?(?=[0-9(Α-Ωα-ω]|{LETTER}(?!{LETTER}))")
+MINUS = re.compile(r"\s?−\s?(?=[\w(])")
+
+def _unit(m):
+    return (m[1] or "") + MEASURES[m[2]].replace("(s)", "" if m[1] else "s")
+
+def _power(m):
+    exponent = m[4].translate(SUPERSCRIPTS)
+    if exponent == "1" or not re.fullmatch("-?[0-9]{1,2}|ⁿ", exponent):  # "¹" is a footnote.
+        return m[0]
+    if exponent in ("2", "3"):
+        said = "ao quadrado" if exponent == "2" else "ao cubo"
+    else:
+        # In words: a second pass would take "3 m" for a measure.
+        number = "ene" if exponent == "ⁿ" else re.sub("uma$", "um", re.sub("duas$", "dois", _words(abs(int(exponent)))))
+        said = f"elevado a {'menos ' * (exponent[0] == '-')}{number}"
+    base = LETTERS.get(m[1].upper(), m[1]) if m[1] else m[2] or m[3] or ""
+    before, after = m.string[max(m.start() - 1, 0):m.start()], m.string[m.end():m.end() + 1]
+    return " " * bool(base and before.isdecimal()) + f"{base} {said}" + " " * after.isalnum()
 
 def _count(n, one, many):
     return f"{n} {one if n == 1 else many}"
@@ -196,13 +257,20 @@ def _agree(m):
     words = _words(n)
     return words if feminine and GENDERED.search(words) else digits
 
+# Text copied from a PDF has "fl" and "fi" as one character, which espeak reads out as its character code.
+LIGATURES = str.maketrans({"\ufb00":"ff", "\ufb01":"fi", "\ufb02":"fl", "\ufb03":"ffi", "\ufb04":"ffl"})
+
 def spell_out(text):
-    text = CODE.sub(_code, text)
+    text = CODE.sub(_code, text.translate(LIGATURES))
     # Order matters: the numbers and nouns that earlier steps write still need to agree.
     for pattern, one, many in MONEY:
         text = pattern.sub(lambda m: _money(m, one, many), text)
+    text = TIMES.sub(" vezes ", text)
     text = MEASURE.sub(_measure, MINUTES.sub(_minutes, TIME.sub(_time, text)))
+    text = POWER.sub(_power, UNIT.sub(_unit, text))
+    text = MINUS.sub(lambda m: " menos " if m.start() else "menos ", text)
     text = NUMBER_SIGN.sub("número ", MARKER.sub("quilômetro ", text))
     text = ABBREVIATION.sub(lambda m: SHORT[re.sub(r"\.\s*", ". ", m[1])], text)
     text = STREET.sub(r"\1Rua", CLOSER.sub(_closing, text))
-    return NOUN.sub(_agree, text)
+    text = ACRONYM.sub(_acronym, NOUN.sub(_agree, text))
+    return CONSONANTS.sub(lambda m: _letters(m[2], m[3]), text)

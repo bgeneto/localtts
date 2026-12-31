@@ -119,6 +119,10 @@ Kitten only) and leaves the rest of the text alone:
 | `3107-1234`, `99999-1234`, `CEP 70910-900`, `1998-2002` | digit by digit; "1998 a 2002" |
 | `Av.` `Sr.` `Dra.` `Prof.` `pág.` `tel.` `art.` `séc.` `Ltda.` `n°` `km 45` ... | the full word |
 | `2 alunas`, `200 pessoas`, `2 mil vagas` | "duas alunas", "duzentas pessoas", "duas mil vagas" |
+| `4,2 m/s²`, `em km/h`, `em m³/s`, `por m²`, `t²`, `x³`, `10⁻³`, `a · b`, `a − b` | "... metros por segundo ao quadrado", "em quilômetros por hora", "em metros cúbicos por segundo", "por metro quadrado", "tê ao quadrado", "xis ao cubo", "dez elevado a menos três", "a vezes b", "a menos b" |
+| `ﬂ`, `ﬁ` (one character, in text copied from a PDF) | "fl", "fi" |
+| `LBMD`, `CNPJ`, `CF1` (capitals without vowels) | letter by letter: "éle bê ême dê", ... |
+| `(CF1)`, `(P1)`, `(IBGE)`, `(ONU)` | between commas, because Mini rushes what is in parentheses: ", cê éfe um,", ", ONU,", ... |
 
 `m` means minutes right after an hour (`15h 21m`) and metres otherwise (`125 m`).
 

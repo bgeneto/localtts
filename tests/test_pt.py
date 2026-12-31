@@ -112,8 +112,8 @@ UNCHANGED = [
     "", " \n\t ", "Olá,  mundo!\r\n", "1.250", "3,5%", "nº 1º 15:30", "$ 10", "R$", "R$ e pronto",
     "BR$ 10", "R$ 1.25", "R$ 10k", "15:30", "2,5h", "João 3:16", "3h75", "100h", "H2O",
     "etc. e tal", "R. Augusta", "Fale com o Sr.", "Dr.Silva", "XDr. Silva",
-    "2024-05-10", "ISBN 978-85-359-0277-5", "CPF 123.456.789-00", "Boeing 737-800", "COVID-19",
-    "5G", "4K", "3D", "2x", "1°", "25°", "MP3 s", "A4 m", "5 hab/km²", "10 m-l", "10 km/s", "10 KM", "5 m'",
+    "2024-05-10", "ISBN 978-85-359-0277-5", "Boeing 737-800", "COVID-19",
+    "5G", "4K", "3D", "2x", "1°", "25°", "A4 m", "5 hab/km²", "10 m-l", "10 km/s", "5 m'",
     "1.25 km", "1/2 kg", "em km2",
     "S.A.", "S.A. Lima", "et al. mostram", "et al. (2020)", "gov.br", "J. R. Silva", "R. Augusta", "na R. e",
     "Pág.", "22 págs.",
@@ -161,6 +161,76 @@ class Fake:
     def infer_stream(self, text, *, language, speaker, sentences=False):
         self.calls.append(text)
         yield np.zeros(1, np.float32)
+
+class Equations(unittest.TestCase):
+    def test_spoken(self):
+        for text, expected in [
+            ("x = 10,1 m + (4,2 m/s²) · t²",
+             "x = 10,1 metros + (4,2 metros por segundo ao quadrado) vezes tê ao quadrado"),
+            ("1 m/s²", "1 metro por segundo ao quadrado"), ("em m/s².", "em metros por segundo ao quadrado."),
+            ("em m³", "em metros cúbicos"), ("média, em m/s, e", "média, em metros por segundo, e"),
+            ("(km/h)", "(quilômetros por hora)"), ("por m³", "por metro cúbico"), ("5 m³", "5 metros cúbicos"),
+            ("a vazão, em m³/s, foi 4.200 m³/s", "a vazão, em metros cúbicos por segundo, foi 4.200 metros cúbicos por segundo"),
+            ("1.000 kg/m³", "1.000 quilos por metro cúbico"), ("3·Δx", "3 vezes Δx"), ("½·g·t²/2", "½ vezes g vezes tê ao quadrado/2"),
+            ("v² = v₀² + 2·a·d", "vê ao quadrado = v₀ ao quadrado + duas vezes a vezes d"), ("E = mc²", "E = mc ao quadrado"),
+            ("x²y³", "xis ao quadrado ípsilon ao cubo"), ("5t²", "5 tê ao quadrado"), ("(a + b)²", "(a + b) ao quadrado"),
+            ("10⁻³ m", "10 elevado a menos três m"), ("x⁴ + xⁿ", "xis elevado a quatro + xis elevado a ene"),
+            ("10²²", "10 elevado a vinte e dois"), ("a − b", "a menos b"), ("−2", "menos 2"), ("= −2", "= menos 2")]:
+            with self.subTest(text=text):
+                self.assertEqual(spell_out(text), expected)
+                self.assertEqual(spell_out(expected), expected)
+
+    def test_left_alone(self):
+        for text in ["5 hab/km²", "R$/m²", "m³/dia", "Silva²", "nota x¹", "t₁ e t₂", "Brasil · Chile", "2026 · 5 fotos", "a - b"]:
+            with self.subTest(text=text):
+                self.assertEqual(spell_out(text), text)
+
+    def test_long_input(self):
+        start = time.perf_counter()
+        for text in ["²" * 100000, "x²" * 50000, "a·" * 50000, " " * 100000 + "·", "−" * 100000, "x₁" * 50000, "x" + "₁" * 100000]:
+            spell_out(text)
+        self.assertLess(time.perf_counter() - start, 5)
+
+class Ligatures(unittest.TestCase):
+    def test_from_pdf(self):
+        self.assertEqual(spell_out("material \ufb02utuante \ufb01cou, o\ufb03ce"), "material flutuante ficou, office")
+
+class Acronyms(unittest.TestCase):
+    def test_in_parentheses(self):
+        for text, expected in [
+            ("a Casa de Força 1 (CF1) em dezembro", "a Casa de Força 1, cê éfe1, em dezembro"),
+            ("da margem direita \n(LBMD)?", "da margem direita, éle bê ême dê?"),
+            ("o instituto (IBGE), que", "o instituto, i bê gê é, que"), ("a ordem (OAB).", "a ordem, ó á bê."),
+            ("a agência (ANEEL) e a (ONU).", "a agência, ANEEL, e a, ONU."), ("a cúpula (COP30) foi", "a cúpula, COP30, foi"),
+            ("voo A: (P1) sobre o vão; (P2) a montante", "voo A: pê1, sobre o vão; pê2, a montante"),
+            ("o item (APTO) e (EXTRA).", "o item, APTO, e, EXTRA."),
+            ("(CF1) é a casa", "cê éfe1, é a casa"), ("Fim.\n\n(CF1) abriu", "Fim.\n\ncê éfe1, abriu"),
+            ("Fim. (CF1) abriu", "Fim. cê éfe1, abriu"), ("A casa (CF1)\n\nTexto", "A casa, cê éfe1\n\nTexto")]:
+            with self.subTest(text=text):
+                self.assertEqual(spell_out(text), expected)
+                self.assertEqual(spell_out(expected), expected)
+
+    def test_without_vowels(self):
+        for text, expected in [
+            ("com a CF1 recebendo", "com a cê éfe1 recebendo"), ("entre VTP e CF1;", "entre vê tê pê e cê éfe1;"),
+            ("do LBMD.", "do éle bê ême dê."), ("as casas (CF1 e CF2) e", "as casas (cê éfe1 e cê éfe2) e"),
+            ("O CNPJ e o PSDB", "O cê êne pê jota e o pê ésse dê bê"), ("500 GB em MP3", "500 gigabytes em ême pê3"),
+            ("MP3 s", "ême pê3 s"), ("CPF 123.456.789-00", "cê pê éfe 123.456.789-00"), ("10 KM", "10 cá ême")]:
+            with self.subTest(text=text):
+                self.assertEqual(spell_out(text), expected)
+                self.assertEqual(spell_out(expected), expected)
+
+    def test_left_alone(self):
+        for text in ["século XX e", "KKKK que", "a ONU e o IBGE", "em km, kg e", "Sr Silva", "HK$ 10", "TCE-DF", "a UnB (UnB) e", "o tomo (IV) e", "a casa (azul) e", "a doença (COVID-19) e",
+                     "f(X) e", "o ano (2025) e"]:
+            with self.subTest(text=text):
+                self.assertEqual(spell_out(text), text)
+
+    def test_long_input(self):
+        start = time.perf_counter()
+        for text in ["(" * 100000, "(" + "A" * 100000, "(" + "A" * 100000 + ")", " " * 100000, " \n" * 100000, "B" * 100000, "a (CF1) e " * 100000]:
+            spell_out(text)
+        self.assertLess(time.perf_counter() - start, 5)
 
 class Routing(unittest.TestCase):
     TEXT = "O Dr. Silva paga R$ 25,90 às 15h30."
