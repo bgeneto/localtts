@@ -2,13 +2,14 @@ import inspect
 import io
 import threading
 import unittest
+from unittest import mock
 import warnings
 import wave
 import numpy as np
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.config import Config
-from app.backends import Backend, split_text
+from app.backends import Backend, split_text, KITTEN_MINI, NOISE_OVER, hush
 from app.audio import pcm16
 
 KEY = "sk-" + "a"*40
@@ -227,5 +228,36 @@ class HTTPErrors(unittest.TestCase):
         for error in [RuntimeError(SECRET),OSError(SECRET),KeyError(SECRET)]:
             self.check([("neutts "+type(error).__name__,"neutts",FakeNeu(error=error)),
                         ("kitten "+type(error).__name__,"kitten",FakeKitten(error=error))],500)
+
+class Hush(unittest.TestCase):
+    """The noise some voices make before the first word."""
+    def audio(self, speech_ms, pause=.0005):
+        out = np.full(24*1000,pause,np.float32)
+        out[24*225:24*500] = .2  # The noise.
+        out[24*speech_ms:] = .3
+        return out
+
+    def test_silences_the_noise_and_keeps_the_speech(self):
+        before = self.audio(700)
+        after = hush(before,"Thiago")
+        self.assertEqual((len(after),after.dtype,abs(after[:24*550]).max()),(len(before),before.dtype,0))
+        np.testing.assert_array_equal(after[24*700:],before[24*700:])
+        self.assertAlmostEqual(float(before[24*300]),.2)  # The model's own array is left alone.
+
+    def test_unchanged_without_a_quiet_moment_or_for_other_voices(self):
+        for samples, voice in [(self.audio(540),"Thiago"),(self.audio(700,.05),"Thiago"),(self.audio(700),"Rafael"),
+                               (self.audio(700)[:24*600],"Thiago"),(np.zeros(0,np.float32),"Thiago")]:
+            self.assertIs(hush(samples,voice),samples)
+
+    def test_voices_exist(self):
+        self.assertLessEqual(set(NOISE_OVER),{v for voices in KITTEN_MINI.values() for v in voices})
+
+    def test_only_the_first_chunk(self):
+        engine = Backend(Config("kitten",KEY,"pt",("pt",),2,4096,32768,600,"int8",kitten_model="mini"))
+        engine.model = mock.Mock()
+        engine.model.generate_stream.return_value = iter([self.audio(700),self.audio(700)])
+        first, second = engine.stream("Olá.","pt","Thiago")
+        self.assertEqual(abs(first[:24*550]).max(),0)
+        self.assertAlmostEqual(float(second[24*(150+300)]),.2)  # After the joining pause.
 
 if __name__=="__main__": unittest.main()

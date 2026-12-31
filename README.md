@@ -66,6 +66,13 @@ refuses to start instead of silently using the CPU. The GPU image has its own RA
 `TTS_GPU_MEMORY` (4g): Nano with 8 languages exceeded 2 GiB. (Upstream's
 `kitten-tts-2-cpp` / GGUF runtime is for the separate 1.7B KittenTTS 2 model.)
 
+#### Noise before the first word
+
+With Mini, some voices (Thiago, Camila, Javier, Lucia, Giulia, Marco, Lena, Jonas) make a short noise, like a choke,
+in the pause before the first word. It comes from the model, always at the same moment, and the server silences it
+(`hush` in `app/backends.py`). It stays when the voice goes straight from the noise into the word, as Camila
+does in "Certo" or "Sim".
+
 #### Freeing memory when idle
 
 `TTS_IDLE_UNLOAD=300` makes the API free the model after 300 seconds without speech requests; the next
