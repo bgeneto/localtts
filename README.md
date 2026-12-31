@@ -68,10 +68,20 @@ refuses to start instead of silently using the CPU. The GPU image has its own RA
 
 #### Noise before the first word
 
-With Mini, some voices (Thiago, Camila, Javier, Lucia, Giulia, Marco, Lena, Jonas) make a short noise, like a choke,
-in the pause before the first word. It comes from the model, always at the same moment, and the server silences it
-(`hush` in `app/backends.py`). It stays when the voice goes straight from the noise into the word, as Camila
-does in "Certo" or "Sim".
+Some Mini voices make a short noise, like a choke, in the pause before the first word: Thiago and Camila (pt),
+Javier and Lucia (es), Giulia and Marco (it), Lena and Jonas (de). It comes from the model, not from the server or
+the audio format, and falls at the same moment in every text. The server silences it, for requests and jobs,
+without changing the length of the audio. There is nothing to configure.
+
+- **What remains**: when the voice goes from the noise straight into an "s", the audio is left alone, so as not to
+  cut the word: Camila in "Certo" and "Sim", Javier and Lucia in "Sí".
+- **Not covered**: Luca, Chiara, Felix and Diego have a fainter noise, and so do Nano's French voices. Mini's voices
+  in da, fi, hi, ko, nl, ru, sv, sw and tr were not checked.
+- **If it comes back or a word loses its beginning**: the moments are measured, one per voice, in `NOISE_OVER`
+  (`app/backends.py`), and new weights from upstream could move them (the download is not pinned to a revision).
+  To measure a voice again, take the first chunk of `generate_stream()` for a dozen short texts, look at the loudness
+  every 10 ms, and pick the interval after the noise and before the earliest word. Include words with a short
+  first vowel, such as "Apto" and "Até". To turn it off for a voice, remove its entry.
 
 #### Freeing memory when idle
 
@@ -372,6 +382,9 @@ Real-model status (2026-12-31, x86-64, 4 CPU quota):
 - **Jobs**: a 30,000-character job survived a killed worker process, a killed container and a restart of
   everything. The transcript of its 30 minutes had no sentence missing or repeated. A million characters
   are accepted in 0.3 s; joining 10 hours of audio took 86 s and 55 MB of RAM.
+- **Noise before the first word** (Mini, 8 voices, 60 short texts; same result on the GPU and on the CPU with INT8
+  and INT4): silenced in 56; the other 4 are the "s" cases above. Of the 36 pt and es texts, transcribed with Whisper small,
+  33 matched the text, against 29 before, when it sometimes heard an extra "se".
 - **GPU**: Nano with 8 languages and Mini with 15 each gave a complete 4,090-character pt
   text in under 3 s. Memory peaked near 3 GiB (Nano) and 1.8 GiB (Mini).
 - **NeuTTS Mini 1**: smoke test passes. All 9 languages (pt, en, es, fr, de, it, ja,

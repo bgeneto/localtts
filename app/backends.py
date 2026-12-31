@@ -39,7 +39,8 @@ MALE = set("""arthur jonas javier louis luca ren junho rafael wei jun
     antoine julien mathis etienne minjun jihoon daan bram joris oskar baraka juma""".split())
 
 # Some Mini voices make a noise, a kind of choke, in the pause before the first word: always the same, at the same
-# moment. By then it is over and speech has not started, in ms from the start of the audio (measured).
+# moment. By then it is over and speech has not started, in ms from the start of the audio. Measured on the weights of
+# December 2026; the README tells how to do it again.
 NOISE_OVER = {"Thiago":(550,650), "Camila":(450,550), "Javier":(500,600), "Lucia":(430,490),
               "Giulia":(530,600), "Marco":(620,780), "Lena":(650,800), "Jonas":(560,680)}
 
