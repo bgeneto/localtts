@@ -38,35 +38,39 @@ MALE = set("""arthur jonas javier louis luca ren junho rafael wei jun
     arjun vikram gabriel nicolas felix diego marco thiago dmitri ivan mads rasmus eero juho ville
     antoine julien mathis etienne minjun jihoon daan bram joris oskar baraka juma""".split())
 
-# Some Mini voices make a noise, a kind of choke, in the pause before the first word: always the same, at the same
-# moment. By then it is over and speech has not started, in ms from the start of the audio. Measured on the weights of
-# December 2026; the README tells how to do it again.
-NOISE_OVER = {"Thiago":(550,650), "Camila":(450,560), "Javier":(500,600), "Lucia":(430,490),
-              "Giulia":(530,600), "Marco":(620,780), "Lena":(650,800), "Jonas":(560,680)}
+# Mini's voices differ by 15 dB. These dB bring each to -20 LUFS (median of six texts, December 2026), or as close as
+# its peaks allow: Diego, Luca, Chloe and Louis stay 2 to 4 dB lower. The README tells how to measure them again.
+# Voices not listed, such as those of languages nobody measured, stay as they are.
+GAIN = {"Beatriz":-2.9, "Camila":-4.8, "Thiago":-2.6, "Rafael":5.6, "Lucia":-0.4, "Carmen":9.4, "Javier":-4.9, "Diego":0.9,
+        "Giulia":-5.7, "Chiara":5.9, "Marco":6.2, "Luca":4.0, "Lena":-0.7, "Greta":1.1, "Jonas":4.7, "Felix":2.8,
+        "Camille":7.4, "Chloe":4.9, "Manon":3.9, "Louis":2.0, "Antoine":0.8, "Julien":-2.9, "Mathis":1.1, "Etienne":7.2,
+        "Eleanor":-4.2, "Martha":-2.4, "Serena":-5.4, "Iris":4.0, "Grace":-3.2, "Edith":-1.9, "Otis":-0.3, "Vincent":-2.9,
+        "Max":4.4, "Danny":-0.1}
 
-# These go from the noise straight into an opening "s", "ch" or "d", without a quiet moment. The noise ends about here.
-NOISE_MEETS = {"Camila":(430,500), "Lucia":(420,460), "Javier":(460,520)}
+# Many Mini voices make a noise, a kind of choke, in the pause before the first word. In these it can run into the word.
+NOISE_MEETS = {"Thiago","Camila","Lucia","Javier","Diego","Chiara","Luca"}
+QUIET = 10**(-45/10)  # Power, after the gain: the same limit suits every voice.
 
-def hush(samples, voice, rate=24000):
-    """Silences that noise, up to the quietest moment before speech. Without a quiet one, up to where they meet, if known."""
-    if voice not in NOISE_OVER:
-        return samples
+def hush(samples, start, meets=False, rate=24000):
+    """Silences what comes before the last quiet moment ahead of the first word, which the model puts at sample start."""
     size = rate//100  # 10 ms
-    def quietest(window):
-        first, last = (ms//10 for ms in window)
-        power = np.mean(np.reshape(samples[first*size:last*size],(-1,size))**2,axis=1)
-        return first + int(power.argmin()), power.min()
-    if len(samples) < NOISE_OVER[voice][1]*rate//1000:
+    word = min(start, len(samples))//size
+    first = 20  # Always silent before 200 ms.
+    if word - 11 <= first:
         return samples
-    cut, power = quietest(NOISE_OVER[voice])
-    if power > 10**(-45/10):  # The word may start this early.
-        if voice not in NOISE_MEETS:
-            return samples
-        cut, _ = quietest(NOISE_MEETS[voice])
-    cut *= size
+    power = np.mean(np.reshape(samples[:word*size],(-1,size))**2,axis=1)
+    quiet = power <= QUIET
+    # A sound may start 80 ms ahead of its moment. Later than that, only a longer quiet counts: the "d" of "Danke" has a dip.
+    cuts = [i for i in range(first,word-2) if quiet[i] and (i < word-8 or quiet[i-2:i+1].all())]
+    cut = cuts[-1] if cuts else 0
+    if meets:  # The quietest moment where the noise gives way to an "s", say.
+        begin = max(word-18,first)
+        cut = max(cut, begin + int(power[begin:word-11].argmin()))
+    if not cut:
+        return samples
     out = samples.copy()
-    out[:cut] = 0
-    out[cut:cut+size] *= np.linspace(0,1,size,dtype=out.dtype)
+    out[:cut*size] = 0
+    out[cut*size:(cut+1)*size] *= np.linspace(0,1,size,dtype=out.dtype)
     return out
 
 # Where long text may be cut, best first. ASCII marks need a following space, so 3.14 and 25,90 stay whole.
@@ -180,5 +184,12 @@ class Backend:
         else:
             # The pause generate() puts between chunks, which generate_stream() leaves out.
             gap = np.zeros(int(0.15*self.sample_rate), dtype=np.float32)
+            mini = self.table == "mini"
+            gain = np.float32(10**(GAIN.get(voice,0)/20) if mini else 1)
             for i, chunk in enumerate(self.model.generate_stream(self._written(text, lang), language=lang, voice=voice)):
-                yield np.concatenate([gap, chunk]) if i else hush(chunk, voice)  # Together: one turn at the model.
+                chunk = chunk*gain
+                if i:
+                    chunk = np.concatenate([gap, chunk])  # Together: one turn at the model.
+                elif mini:
+                    chunk = hush(chunk, self.model.word_start, voice in NOISE_MEETS)
+                yield chunk

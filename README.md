@@ -66,23 +66,32 @@ refuses to start instead of silently using the CPU. The GPU image has its own RA
 `TTS_GPU_MEMORY` (4g): Nano with 8 languages exceeded 2 GiB. (Upstream's
 `kitten-tts-2-cpp` / GGUF runtime is for the separate 1.7B KittenTTS 2 model.)
 
+#### Loudness of the voices
+
+Mini's voices differ by up to 15 dB: Giulia speaks at -14 LUFS and Carmen at -29. The server applies a fixed gain to
+each voice, so that all speak at about -20 LUFS, for requests and jobs. It costs no measurable time and works
+while streaming. There is nothing to configure.
+
+- **Diego, Luca, Chloe and Louis stay 2 to 4 dB lower**: their peaks leave no room for more without clipping.
+- **One text still differs from another** by a dB or two with the same voice, as in natural speech.
+- **Not covered**: Nano, NeuTTS and Mini's voices in da, fi, hi, ko, nl, ru, sv, sw and tr keep their own loudness.
+- **To measure a voice again**: remove its entry in `GAIN` (`app/backends.py`), get half a dozen texts from the server as
+  `pcm`, and run `ffmpeg -af ebur128=peak=true` on each. The gain is -20 minus the median loudness, or -1 minus
+  the highest peak if that is less.
+
 #### Noise before the first word
 
-Some Mini voices make a short noise, like a choke, in the pause before the first word: Thiago and Camila (pt),
-Javier and Lucia (es), Giulia and Marco (it), Lena and Jonas (de). It comes from the model, not from the server or
-the audio format, and falls at the same moment in every text. The server silences it, for requests and jobs,
-without changing the length of the audio. There is nothing to configure.
+Many Mini voices make a short noise, like a choke, in the pause before the first word; Thiago, Camila, Javier, Giulia,
+Marco, Lena and Jonas do so in most texts. It comes from the model, not from the server or the audio format. The server
+silences what comes before the last quiet moment ahead of the first word, for requests and jobs, without changing the
+length of the audio. It knows where the word starts from the durations the model gives with the audio, and judges
+the noise after the gain above, as you hear it. There is nothing to configure.
 
-- **When the voice goes from the noise straight into the word**, as Camila, Javier and Lucia do before "s", "ch" or "d"
-  ("Sim", "Chegou"), there is no pause to cut in. The cut is then at the quietest point where the two meet
-  (`NOISE_MEETS`), with a 10 ms fade. It can take the very start of the consonant.
-- **Not covered**: Luca, Chiara, Felix, Diego and Carmen have a fainter noise, and so do Nano's French voices. Mini's voices
-  in da, fi, hi, ko, nl, ru, sv, sw and tr were not checked.
-- **If it comes back or a word loses its beginning**: the moments are measured, one per voice, in `NOISE_OVER`
-  (`app/backends.py`), and new weights from upstream could move them (the download is not pinned to a revision).
-  To measure a voice again, take the first chunk of `generate_stream()` for a dozen short texts, look at the loudness
-  every 10 ms, and pick the interval after the noise and before the earliest word. Include words with a short
-  first vowel, such as "Apto" and "Até". To turn it off for a voice, remove its entry.
+- **When the voice goes from the noise straight into the word**, as before some "s", "ch" or "d" ("Sim", "Chegou"), there is no
+  pause to cut in. For the voices in `NOISE_MEETS` (`app/backends.py`) the cut is then at the quietest point where the two
+  meet, with a 10 ms fade. It can take the very start of the consonant, or leave the end of the noise.
+- **Not covered**: Nano's French voices have a fainter noise. In Mini's voices in da, fi, hi, ko, nl, ru, sv, sw and tr the
+  noise is silenced too, but nobody checked the result.
 
 #### Freeing memory when idle
 
@@ -387,10 +396,11 @@ Real-model status (2026-12-31, x86-64, 4 CPU quota):
 - **Jobs**: a 30,000-character job survived a killed worker process, a killed container and a restart of
   everything. The transcript of its 30 minutes had no sentence missing or repeated. A million characters
   are accepted in 0.3 s; joining 10 hours of audio took 86 s and 55 MB of RAM.
-- **Noise before the first word** (Mini, 8 voices, 60 short texts; same result on the GPU and on the CPU with INT8
-  and INT4): silenced in 56; the other 4 went straight into an "s". Those are now cut too: checked by
-  loudness in 20 texts with Camila and 8 each with Lucia and Javier, and by ear in the 35 voices of pt, es, it, de, fr and en.
-  Of the 36 pt and es texts, transcribed with Whisper small before that, 33 matched the text, against 29 before, when it sometimes heard an extra "se".
+- **Loudness of the voices** (Mini, 35 voices of pt, es, it, de, fr and en, 6 texts each through the server): from -29.4...-14.3 LUFS
+  before to -20.1...-19.9 now, except Diego, Luca, Chloe and Louis (-24...-21.6). The highest peak was -0.9 dBFS.
+- **Noise before the first word** (same voices, on the GPU, 10 new texts each, not used to choose the limits): heard by the
+  measurement in 130 of 350 openings before and in 7 now, in Lucia, Greta, Diego, Rafael and Jonas, mostly before "s", "ch"
+  and "w". The audio was never cut later than 30 ms before the word, and is unchanged from there on.
 - **GPU**: Nano with 8 languages and Mini with 15 each gave a complete 4,090-character pt
   text in under 3 s. Memory peaked near 3 GiB (Nano) and 1.8 GiB (Mini).
 - **NeuTTS Mini 1**: smoke test passes. All 9 languages (pt, en, es, fr, de, it, ja,

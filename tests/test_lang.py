@@ -155,6 +155,8 @@ class Routing(unittest.TestCase):
 
 class Model:
     def __init__(self): self.calls = []
+    word_start = 0
+
     def generate_stream(self, text, *, language, voice):
         self.calls.append((text,language,voice))
         yield np.full(24000,.1,np.float32)

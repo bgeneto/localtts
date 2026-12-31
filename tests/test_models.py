@@ -157,6 +157,7 @@ def stubs():
         if parent:
             setattr(modules[parent],child,module)
     modules["kittenml"].KittenTTS = mock.Mock()
+    modules["kittenml"].KittenTTS.return_value.vocab = {}
     modules["kittenml.kittentts2_tiny.model"].KittenTTS2Tiny = type("KittenTTS2Tiny",(),{})
     modules["kittenml.kittentts2_tiny.frontend.english"].Fallback = object
     modules["kittenml.kittentts2_tiny.frontend.espeak"].EspeakFallback = object
@@ -205,5 +206,18 @@ class Device(unittest.TestCase):
     def test_cpu_is_not_checked(self):
         tts = self.load("cpu",["CPUExecutionProvider"])
         self.assertEqual(tts._session("pt").get_providers(),["CPUExecutionProvider"])
+
+    def test_notes_where_the_first_word_starts(self):
+        with mock.patch.dict(sys.modules,stubs()):
+            sys.modules.pop("app.kitten",None)
+            from app.kitten import note_word_start
+        wav = np.zeros(1000,np.float32)
+        durations = np.array([[3,1,2,2,1,1]])
+        for tokens, start in [([0,5,6,7,9,0],300),([0,1,2,7,9,0],600),([0,1,2,1,9,0],800)]:  # 1 and 2 are marks.
+            tts = types.SimpleNamespace(vocab={" ":1,"(":2,"a":5},_run=lambda *args: (wav,durations))
+            note_word_start(tts)
+            with self.subTest(tokens=tokens):
+                self.assertIs(tts._run("pt",tokens,None,1)[0],wav)
+                self.assertEqual(tts.word_start,start)
 
 if __name__=="__main__": unittest.main()

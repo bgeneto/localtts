@@ -9,7 +9,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.config import Config
-from app.backends import Backend, split_text, KITTEN_MINI, NOISE_OVER, NOISE_MEETS, hush
+from app.backends import Backend, split_text, KITTEN_MINI, GAIN, NOISE_MEETS, hush
 from app.audio import pcm16
 
 KEY = "sk-" + "a"*40
@@ -230,7 +230,7 @@ class HTTPErrors(unittest.TestCase):
                         ("kitten "+type(error).__name__,"kitten",FakeKitten(error=error))],500)
 
 class Hush(unittest.TestCase):
-    """The noise some voices make before the first word."""
+    """The noise many voices make before the first word."""
     def audio(self, speech_ms, pause=.0005):
         out = np.full(24*1000,pause,np.float32)
         out[24*225:24*500] = .2  # The noise.
@@ -239,34 +239,74 @@ class Hush(unittest.TestCase):
 
     def test_silences_the_noise_and_keeps_the_speech(self):
         before = self.audio(700)
-        after = hush(before,"Thiago")
-        self.assertEqual((len(after),after.dtype,abs(after[:24*550]).max()),(len(before),before.dtype,0))
+        after = hush(before,24*700)
+        self.assertEqual((len(after),after.dtype,abs(after[:24*600]).max()),(len(before),before.dtype,0))
         np.testing.assert_array_equal(after[24*700:],before[24*700:])
         self.assertAlmostEqual(float(before[24*300]),.2)  # The model's own array is left alone.
 
-    def test_unchanged_without_a_quiet_moment_or_for_other_voices(self):
-        for samples, voice in [(self.audio(540),"Thiago"),(self.audio(700,.05),"Thiago"),(self.audio(700),"Rafael"),
-                               (self.audio(700)[:24*600],"Thiago"),(np.zeros(0,np.float32),"Thiago")]:
-            self.assertIs(hush(samples,voice),samples)
+    def test_keeps_a_word_that_starts_ahead_of_its_moment(self):
+        before = self.audio(620)
+        after = hush(before,24*700)
+        self.assertEqual(abs(after[:24*600]).max(),0)
+        np.testing.assert_array_equal(after[24*620:],before[24*620:])
+
+    def test_a_dip_within_the_first_sound_is_not_a_pause(self):
+        before = self.audio(620)
+        before[24*650:24*670] = 0
+        np.testing.assert_array_equal(hush(before,24*700)[24*620:],before[24*620:])
+
+    def test_unchanged_without_a_quiet_moment_or_time_before_speech(self):
+        loud = self.audio(700,.05)
+        for samples, start in [(loud,24*700),(self.audio(700),24*250),(self.audio(700),0),
+                               (self.audio(700)[:24*200],24*700),(np.zeros(0,np.float32),24*700)]:
+            for meets in (False, True):
+                if samples is loud and meets: continue
+                self.assertIs(hush(samples,start,meets),samples)
 
     def test_cuts_where_the_noise_meets_the_word(self):
-        before = self.audio(460,.03)  # No quiet moment: only a dip between the noise and an "s".
-        before[24*430:24*460] = .03
-        before[24*450:24*460] = .01
-        after = hush(before,"Camila")
-        self.assertEqual(abs(after[:24*450]).max(),0)
-        np.testing.assert_array_equal(after[24*460:],before[24*460:])
+        before = self.audio(560,.03)  # No quiet moment: only a dip between the noise and an "s".
+        before[24*200:24*225] = .03
+        before[24*510:24*520] = .01
+        after = hush(before,24*650,True)
+        self.assertEqual(abs(after[:24*510]).max(),0)
+        np.testing.assert_array_equal(after[24*520:],before[24*520:])
+
+class Loudness(unittest.TestCase):
+    def speak(self, voice, chunks, model="mini", start=0):
+        engine = Backend(Config("kitten",KEY,"pt",("pt","es","fr"),2,4096,32768,600,"int8",kitten_model=model))
+        engine.model = mock.Mock(word_start=start)
+        engine.model.generate_stream.return_value = iter(chunks)
+        return list(engine.stream("Olá.","pt",voice))
+
+    def test_same_gain_in_every_chunk(self):
+        chunks = [np.full(4800,.1,np.float32) for _ in range(3)]
+        first, *others = self.speak("Rafael",chunks)
+        louder = .1*10**(GAIN["Rafael"]/20)
+        self.assertGreater(louder,.1)
+        np.testing.assert_allclose(first,louder,rtol=1e-5)
+        for chunk in others:
+            self.assertEqual((chunk.dtype,abs(chunk[:3600]).max()),(np.float32,0))  # The joining pause.
+            np.testing.assert_allclose(chunk[3600:],louder,rtol=1e-5)
+        self.assertAlmostEqual(float(chunks[0][0]),.1)  # The model's own array is left alone.
+
+    def test_nano_and_voices_not_measured_are_unchanged(self):
+        shared = "Louis"  # A name that Nano has too.
+        self.assertIn(shared,GAIN)
+        for voice, model in [(shared,"nano"),("Diana","mini")]:
+            chunk = Hush().audio(700) if model == "nano" else np.full(4800,.1,np.float32)
+            np.testing.assert_array_equal(self.speak(voice,[chunk],model,24*700 if model == "nano" else 0)[0],chunk)
+
+    def test_noise_is_judged_after_the_gain_and_only_in_the_first_chunk(self):
+        pause = .004  # Quiet enough as it is (-48 dB), but not once Carmen is made 9 dB louder.
+        chunk = Hush().audio(700,pause)
+        chunk[:24*225] = pause
+        first, second = self.speak("Thiago",[chunk,chunk],start=24*700)
+        self.assertEqual(abs(first[:24*600]).max(),0)
+        self.assertGreater(float(second[24*(150+300)]),.1)
+        self.assertGreater(float(self.speak("Carmen",[chunk],start=24*700)[0][24*300]),.2)
 
     def test_voices_exist(self):
-        self.assertLessEqual(set(NOISE_MEETS),set(NOISE_OVER))
-        self.assertLessEqual(set(NOISE_OVER),{v for voices in KITTEN_MINI.values() for v in voices})
-
-    def test_only_the_first_chunk(self):
-        engine = Backend(Config("kitten",KEY,"pt",("pt",),2,4096,32768,600,"int8",kitten_model="mini"))
-        engine.model = mock.Mock()
-        engine.model.generate_stream.return_value = iter([self.audio(700),self.audio(700)])
-        first, second = engine.stream("Olá.","pt","Thiago")
-        self.assertEqual(abs(first[:24*550]).max(),0)
-        self.assertAlmostEqual(float(second[24*(150+300)]),.2)  # After the joining pause.
+        voices = {v for names in KITTEN_MINI.values() for v in names}
+        self.assertLessEqual(set(GAIN)|NOISE_MEETS,voices)
 
 if __name__=="__main__": unittest.main()

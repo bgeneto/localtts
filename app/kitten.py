@@ -4,6 +4,7 @@ import json
 import os
 import re
 from types import SimpleNamespace
+import numpy as np
 from kittenml import KittenTTS
 from kittenml.kittentts2_tiny import model
 from kittenml.kittentts2_tiny.frontend import english
@@ -47,6 +48,20 @@ def require_gpu(tts):
         return s
     tts._session = session
 
+def note_word_start(tts):
+    """Keeps in tts.word_start the sample where the model puts the first sound of what it last spoke."""
+    run = tts._run
+    silent = {tts.vocab[c] for c in " ,.;:!?…—\"()“”" if c in tts.vocab}
+    def noted(lang, tokens, style, speed):
+        wav, durations = run(lang, tokens, style, speed)
+        frames = durations.reshape(-1)
+        before = 1  # The first token is padding.
+        while before < len(tokens)-2 and tokens[before] in silent:
+            before += 1
+        tts.word_start = int(frames[:before].sum()*np.size(wav)/max(frames.sum(),1))
+        return wav, durations
+    tts._run = noted
+
 def load_model(name, weights, device, threads):
     if device == "gpu":
         import onnxruntime
@@ -59,4 +74,5 @@ def load_model(name, weights, device, threads):
         require_gpu(tts)
     # ONNX Runtime ignores OMP_NUM_THREADS; sessions are created on first use and read this.
     tts.threads = threads
+    note_word_start(tts)
     return tts
