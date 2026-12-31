@@ -1,0 +1,14 @@
+# Example for Caddy running on the host. Replace domain with your own.
+# If Caddy is in Docker, use a shared private network and tts:8000 instead.
+tts.example.com {
+    request_body {
+        max_size 32KB
+    }
+    reverse_proxy 127.0.0.1:8008 {
+        flush_interval -1
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 120s
+        }
+    }
+}

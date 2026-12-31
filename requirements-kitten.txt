@@ -1,0 +1,10 @@
+# ONNX-only path; do not pull torch via kittenml's flagship dependencies.
+# The Dockerfile installs onnxruntime (CPU) or onnxruntime-gpu: they can't coexist.
+scipy>=1.15,<2
+espeakng_loader
+phonemizer>=3.4
+misaki>=0.9.4
+spacy>=3.8,<3.9
+num2words
+kitten-text-processing>=0.1.0
+brotli

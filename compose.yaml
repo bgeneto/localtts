@@ -1,0 +1,79 @@
+x-common: &common
+  # cpu or gpu: image, build target, memory limit and GPU access.
+  extends:
+    file: compose.devices.yaml
+    service: ${TTS_DEVICE:-cpu}
+  init: true
+  user: "10001:10001"
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: ${TTS_PIDS_LIMIT:-128}
+  cpus: ${TTS_CPUS:-4}
+  stop_grace_period: 40s
+  environment: &environment
+    TTS_BACKEND: ${TTS_BACKEND:-kitten}
+    TTS_API_KEY: ${TTS_API_KEY:?missing in .env; run ./scripts/init-secrets.sh}
+    HF_TOKEN: ${HF_TOKEN:-}
+    TTS_LANGUAGE: ${TTS_LANGUAGE:-pt}
+    TTS_LANGUAGES: ${TTS_LANGUAGES:-pt,en}
+    TTS_PT_SPEED: ${TTS_PT_SPEED:-1}
+    TTS_THREADS: ${TTS_THREADS:-4}
+    OMP_NUM_THREADS: ${TTS_THREADS:-4}
+    OPENBLAS_NUM_THREADS: ${TTS_THREADS:-4}
+    MKL_NUM_THREADS: ${TTS_THREADS:-4}
+    TTS_MAX_CHARS: ${TTS_MAX_CHARS:-4096}
+    TTS_MAX_AUDIO_SECONDS: ${TTS_MAX_AUDIO_SECONDS:-600}
+    TTS_MAX_BODY_BYTES: ${TTS_MAX_BODY_BYTES:-32768}
+    TTS_QUEUE: ${TTS_QUEUE:-128}
+    TTS_WORKERS: ${TTS_WORKERS:-1}
+    TTS_JOB_MAX_CHARS: ${TTS_JOB_MAX_CHARS:-1000000}
+    TTS_JOB_QUEUE: ${TTS_JOB_QUEUE:-20}
+    TTS_JOB_KEEP_DAYS: ${TTS_JOB_KEEP_DAYS:-7}
+    TTS_DEVICE: ${TTS_DEVICE:-cpu}
+    TTS_KITTEN_MODEL: ${TTS_KITTEN_MODEL:-nano}
+    TTS_KITTEN_WEIGHTS: ${TTS_KITTEN_WEIGHTS:-int8}
+    HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+  volumes:
+    - model-cache:/cache
+    - jobs:/jobs
+  tmpfs:
+    # exec (Docker defaults to noexec): Kitten's phonemizer copies libespeak-ng here and loads it.
+    - /tmp:size=128m,mode=1777,nosuid,nodev,exec
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+services:
+  # The API: speaks short requests right away and registers jobs.
+  tts:
+    <<: *common
+    ports:
+      - "${TTS_BIND:-127.0.0.1}:${TTS_PORT:-8008}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 600s
+  # Speaks jobs (long texts), each worker with its own model. Loads it only when there is work.
+  worker:
+    <<: *common
+    command: ["python", "-m", "app.worker"]
+    deploy:
+      replicas: ${TTS_WORKERS:-1}
+    cpus: ${TTS_WORKER_CPUS:-4}
+    environment:
+      <<: *environment
+      TTS_THREADS: ${TTS_WORKER_CPUS:-4}
+      OMP_NUM_THREADS: ${TTS_WORKER_CPUS:-4}
+      OPENBLAS_NUM_THREADS: ${TTS_WORKER_CPUS:-4}
+      MKL_NUM_THREADS: ${TTS_WORKER_CPUS:-4}
+    # The lowest CPU weight (the default is 1024): when both want the CPU, the API gets it.
+    cpu_shares: 2
+volumes:
+  model-cache:
+  jobs:

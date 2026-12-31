@@ -1,0 +1,8 @@
+# Merge this entry into your existing LiteLLM config.
+# The URL must be reachable FROM the LiteLLM process/container.
+model_list:
+  - model_name: local-tts
+    litellm_params:
+      model: openai/tts-1
+      api_base: http://127.0.0.1:8008/v1
+      api_key: os.environ/LOCAL_TTS_API_KEY

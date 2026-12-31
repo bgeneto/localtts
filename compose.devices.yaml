@@ -1,0 +1,25 @@
+# compose.yaml picks one of these with TTS_DEVICE; don't start this file on its own.
+services:
+  cpu:
+    image: local-tts:${TTS_BACKEND:-kitten}
+    build:
+      context: .
+      target: ${TTS_BACKEND:-kitten}
+    mem_limit: ${TTS_MEMORY:-2g}
+    memswap_limit: ${TTS_MEMORY:-2g}
+  gpu:
+    # Kitten only: there is no neutts-gpu target.
+    image: local-tts:${TTS_BACKEND:-kitten}-gpu
+    build:
+      context: .
+      target: ${TTS_BACKEND:-kitten}-gpu
+    # CUDA alone needs over 1 GB of RAM: Nano with 8 languages ran out at 2g.
+    mem_limit: ${TTS_GPU_MEMORY:-4g}
+    memswap_limit: ${TTS_GPU_MEMORY:-4g}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
